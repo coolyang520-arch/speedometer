@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,7 +17,14 @@ jobs:
         with:
           gradle-version: '8.7'
       - run: gradle assembleDebug --no-daemon
+      - run: cp app/build/outputs/apk/debug/app-debug.apk speedometer.apk
       - uses: actions/upload-artifact@v4
         with:
           name: speedometer-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: speedometer.apk
+      - name: Publish to Releases (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest speedometer.apk --title "時速表 APK" --notes "手機點 speedometer.apk 下載安裝"
