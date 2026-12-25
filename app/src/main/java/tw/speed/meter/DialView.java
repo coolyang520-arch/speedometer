@@ -90,6 +90,7 @@ public class DialView extends View {
 
     private Skin skin = SKINS[0];
     private float target = 0f, shown = 0f;
+    private long lastFrame = 0;
     private double odoKm = 0;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -192,8 +193,12 @@ public class DialView extends View {
         }
 
         // 指針（平滑移動）
-        shown += (target - shown) * 0.18f;
-        if (Math.abs(target - shown) < 0.05f) shown = target;
+        long now = android.os.SystemClock.uptimeMillis();
+        float dt = lastFrame == 0 ? 16f : Math.min(100f, now - lastFrame);
+        lastFrame = now;
+        float alpha = 1f - (float) Math.exp(-dt / 70f); // 約 0.2 秒就跟上
+        shown += (target - shown) * alpha;
+        if (Math.abs(target - shown) < 0.05f) { shown = target; lastFrame = 0; }
         cv.save();
         cv.rotate(START + shown / MAX * SWEEP, CX, CY);
         p.setStyle(Paint.Style.FILL); p.setColor(s.needle); glow(s.needle, 6);

@@ -65,6 +65,21 @@ public class MainActivity extends Activity implements LocationListener {
     private boolean vibOn = true, soundOn = false, keepOn = true, over = false;
     private long lastBuzz = 0;
     private float curKmh = 0;
+    private float fixKmh = 0, accel = 0; // accel: km/h 每秒
+    private long fixAt = 0;
+
+    /** 兩次 GPS 之間，依加減速趨勢先移動指針（最多預判 0.8 秒）。 */
+    private final Runnable predictor = new Runnable() {
+        @Override public void run() {
+            if (fixAt > 0) {
+                float t = Math.min(0.8f, (SystemClock.elapsedRealtime() - fixAt) / 1000f);
+                float est = Math.max(0f, fixKmh + accel * t);
+                if (fixKmh == 0 && accel <= 0) est = 0;
+                dial.setSpeed(est);
+            }
+            handler.postDelayed(this, 50);
+        }
+    };
     private Location last;
     private long lastFixTime = 0;
     private boolean running = false;
@@ -79,6 +94,7 @@ public class MainActivity extends Activity implements LocationListener {
             updateStats();
             if (lastFixTime > 0 && System.currentTimeMillis() - lastFixTime > 4000) {
                 setGps("GPS 訊號中斷", "#FFB300");
+                fixAt = 0; accel = 0; fixKmh = 0;
                 showSpeed(0);
             }
             handler.postDelayed(this, 1000);
@@ -631,12 +647,14 @@ public class MainActivity extends Activity implements LocationListener {
             start();
         }
         handler.post(ticker);
+        handler.post(predictor);
     }
 
     @Override protected void onPause() {
         super.onPause();
         try { lm.removeUpdates(this); } catch (Exception ignored) {}
         handler.removeCallbacks(ticker);
+        handler.removeCallbacks(predictor);
         prefs.edit().putFloat("odoKm", (float) odoKm).apply();
     }
 
@@ -654,7 +672,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void start() {
         if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) setGps("請開啟定位", "#FF5252");
         try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0, this);
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0, this);
         } catch (SecurityException e) {
             setGps("沒有位置權限", "#FF5252");
         }
@@ -679,6 +697,17 @@ public class MainActivity extends Activity implements LocationListener {
         if (running && kmh > maxKmh) maxKmh = kmh;
         last = loc;
         lastFixTime = System.currentTimeMillis();
+
+        long nowFix = SystemClock.elapsedRealtime();
+        if (fixAt > 0) {
+            float dtf = (nowFix - fixAt) / 1000f;
+            if (dtf > 0.05f && dtf < 3f) {
+                float a = (kmh - fixKmh) / dtf;
+                accel = accel * 0.4f + Math.max(-25f, Math.min(25f, a)) * 0.6f;
+            } else accel = 0;
+        }
+        if (kmh == 0) accel = 0;
+        fixKmh = kmh; fixAt = nowFix;
 
         showSpeed(kmh);
         setGps(String.format(Locale.US, "GPS ±%.0f 公尺", loc.getAccuracy()), "#6BE39A");
