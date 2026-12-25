@@ -144,10 +144,12 @@ public class MainActivity extends Activity implements LocationListener {
 
         // 行程數據
         LinearLayout stats = new LinearLayout(this);
+        stats.setBaselineAligned(false);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
         slp.topMargin = dp(14);
         distTv = statCell(stats, "距離 km", false);
         timeTv = statCell(stats, "時間", false);
+        ((LinearLayout.LayoutParams) ((View) timeTv.getParent()).getLayoutParams()).weight = 1.25f;
         avgTv = statCell(stats, "平均 km/h", false);
         maxTv = statCell(stats, "最高 km/h", true);
         root.addView(stats, slp);
@@ -187,11 +189,19 @@ public class MainActivity extends Activity implements LocationListener {
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(dp(10), dp(8), dp(6), dp(8));
         cell.setBackground(box(CARD, 14, 0, 0));
-        cell.addView(text(label, 12, MUTED, false));
+        TextView l = text(label, 12, MUTED, false);
+        l.setSingleLine(true);
+        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        cell.addView(l);
         TextView v = text("0", 24, accent ? AMBER : INK, false);
         v.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        v.setSingleLine(true);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            v.setAutoSizeTextTypeUniformWithConfiguration(14, 24, 1, TypedValue.COMPLEX_UNIT_SP);
+            v.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(34)));
+        }
         cell.addView(v);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
         if (parent.getChildCount() < 3) lp.rightMargin = dp(8);
         parent.addView(cell, lp);
         return v;
