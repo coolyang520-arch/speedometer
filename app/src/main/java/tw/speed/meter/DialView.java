@@ -1,6 +1,7 @@
 package tw.speed.meter;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -91,6 +92,9 @@ public class DialView extends View {
     private Skin skin = SKINS[0];
     private float target = 0f, shown = 0f;
     private long lastFrame = 0;
+    private Bitmap cache;          // 錶面（不含指針）畫一次存起來
+    private long cachedOdo = -1;
+    private Skin cachedSkin = null;
     private double odoKm = 0;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -99,7 +103,6 @@ public class DialView extends View {
 
     public DialView(Context ctx) {
         super(ctx);
-        setLayerType(LAYER_TYPE_SOFTWARE, null); // 讓發光效果在所有手機上都能顯示
         needlePath.moveTo(144, 165.5f);
         needlePath.lineTo(292, 168.8f);
         needlePath.lineTo(292, 171.2f);
@@ -107,7 +110,12 @@ public class DialView extends View {
         needlePath.close();
     }
 
-    public void setSkin(Skin s) { skin = s; invalidate(); }
+    public void setSkin(Skin s) {
+        skin = s;
+        // 錶面已存成圖片；只有舊手機（Android 9 以前）畫發光指針時才需要軟體繪製
+        setLayerType(s.glow && android.os.Build.VERSION.SDK_INT < 28 ? LAYER_TYPE_SOFTWARE : LAYER_TYPE_NONE, null);
+        invalidate();
+    }
     public void setSpeed(float kmh) { target = Math.max(0, Math.min(MAX, kmh)); invalidate(); }
     public void setOdometer(double km) { odoKm = km; invalidate(); }
 
@@ -122,11 +130,8 @@ public class DialView extends View {
         if (skin.glow) p.setShadowLayer(r, 0, 0, color); else p.clearShadowLayer();
     }
 
-    @Override protected void onDraw(Canvas cv) {
+    private void drawFace(Canvas cv) {
         Skin s = skin;
-        cv.save();
-        float k = getWidth() / 340f;
-        cv.scale(k, k);
 
         // 外圈
         p.reset(); p.setAntiAlias(true);
@@ -191,6 +196,29 @@ public class DialView extends View {
             cv.drawText(String.format(Locale.US, "%06d", (long) Math.floor(odoKm) % 1000000), CX, 254, p);
             p.setLetterSpacing(0);
         }
+
+    }
+
+    @Override protected void onDraw(Canvas cv) {
+        Skin s = skin;
+        int w = getWidth();
+        if (w <= 0) return;
+        long odo = (long) Math.floor(odoKm);
+        if (cache == null || cache.getWidth() != w || cachedSkin != s || cachedOdo != odo) {
+            if (cache == null || cache.getWidth() != w) {
+                cache = Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888);
+            }
+            cache.eraseColor(0);
+            Canvas bc = new Canvas(cache);
+            float k0 = w / 340f;
+            bc.scale(k0, k0);
+            drawFace(bc);
+            cachedSkin = s; cachedOdo = odo;
+        }
+        cv.drawBitmap(cache, 0, 0, null);
+        cv.save();
+        float k = w / 340f;
+        cv.scale(k, k);
 
         // 指針（平滑移動）
         long now = android.os.SystemClock.uptimeMillis();
